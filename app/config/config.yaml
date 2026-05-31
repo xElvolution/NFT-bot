@@ -1,0 +1,137 @@
+# NFT Arbitrage Bot — runtime tunables.
+# No hardcoded values: every threshold, ratio, and cap lives here.
+
+scanner:
+  # How often the discovery engine refreshes collection metrics, in seconds.
+  refresh_interval_seconds: 60
+  # Maximum collections held in the rolling watchlist.
+  watchlist_size: 200
+  # Reservoir page size when bulk-loading collections.
+  page_size: 50
+  # Chains to scan. Reservoir chain ids; "ethereum" is the production focus.
+  chains:
+    - ethereum
+
+filters:
+  # Collection must meet ALL of these to be eligible for offers.
+  min_24h_volume: 5.0          # ETH
+  min_7d_volume: 25.0          # ETH
+  min_sales_count_24h: 10
+  min_holder_count: 200
+  min_listing_count: 5
+  min_spread_percent: 15.0     # (floor - best_offer) / floor * 100
+  # Reject collections where a few listings dominate the order book.
+  max_listing_concentration: 0.35
+  # Hard blacklist by Reservoir collection id / slug.
+  blacklist: []
+
+scoring:
+  # Score weights — combined multiplicatively, then ranked.
+  # Each component is normalised to [0, 1] before multiplying with spread_percent.
+  spread_weight: 1.0
+  volume_weight: 1.0
+  liquidity_weight: 1.0
+  sales_velocity_weight: 1.0
+  # Reference points used to normalise the raw metrics.
+  volume_reference_eth: 100.0
+  liquidity_reference_offers: 25
+  sales_velocity_reference_per_hour: 5.0
+
+floor:
+  # Median-of-top-N reference floor; protects against single panic-list outliers.
+  top_n_listings: 10
+  # Default tick used by the instant listing engine.
+  tick_size_eth: 0.0001
+  # When second_floor is meaningfully higher than the lowest listing,
+  # ignore the lowest. Threshold expressed as a fraction (0.15 == 15%).
+  panic_gap_threshold: 0.15
+  # Ridiculous-floor: spread between floor and second_floor that signals fake floor.
+  ridiculous_gap_threshold: 0.30
+
+offers:
+  # Increment in ETH added on top of current best offer when outbidding.
+  outbid_increment_eth: 0.001
+  # Bot will never bid above floor_price * max_offer_ratio.
+  max_offer_ratio: 0.80
+  # Abnormal-offer filter: any offer whose value exceeds floor * threshold is ignored.
+  abnormal_offer_threshold: 0.85
+  # Refresh / re-bid interval per collection.
+  refresh_interval_seconds: 30
+  # TTL on placed collection offers (Reservoir/OpenSea expiry, seconds).
+  expiry_seconds: 900
+  # Minimum number of valid (non-abnormal) competing offers required to bid.
+  min_competing_offers: 2
+
+listings:
+  # Default behaviour: list at floor - tick.
+  undercut_floor_by_tick: true
+  # Minimum profit required to BOTH initial listing and any reprice.
+  minimum_profit_eth: 0.005
+  minimum_profit_percent: 5.0
+  # Marketplace fee + royalty assumptions used in profit calculations.
+  # Real values come from the marketplace at order time; these are conservative defaults.
+  marketplace_fee_percent: 0.5
+  royalty_percent_default: 5.0
+  # Reprice cadence per active listing.
+  reprice_interval_seconds: 45
+  # Max listing duration before refresh.
+  expiry_seconds: 86400
+
+inventory:
+  max_inventory_per_collection: 5
+  max_capital_per_collection_eth: 10.0
+  max_total_inventory: 25
+  max_total_capital_eth: 50.0
+  # Auto-unlist + flag if an item sits longer than this without selling.
+  stale_holding_hours: 48
+
+risk:
+  # Pause a collection if 24h volume drops below this fraction of its 7-day average.
+  volume_collapse_ratio: 0.30
+  # Sales velocity (sales/hr) floor for continued trading.
+  sales_velocity_floor_per_hour: 0.5
+  # Minimum valid offers in the book.
+  min_valid_offers: 3
+  # Floor crash: pause if floor drops more than X percent in Y minutes.
+  floor_crash_percent: 10.0
+  floor_crash_window_minutes: 15
+  # Wash trading heuristic thresholds.
+  wash:
+    min_volume_for_check_eth: 20.0
+    suspicious_unique_wallets: 10
+    repeat_wallet_ratio: 0.40
+  # Cool-down after a pause before the collection can be re-evaluated.
+  pause_cooldown_minutes: 30
+
+notifications:
+  telegram:
+    enabled: true
+    # Throttle: minimum seconds between duplicate alerts per (event_type, collection).
+    min_seconds_between_duplicates: 60
+    events:
+      offer_placed: true
+      offer_outbid: true
+      offer_filled: true
+      nft_listed: true
+      nft_sold: true
+      reprice: true
+      risk_pause: true
+      collection_blacklisted: true
+
+trading:
+  # paper | live  — overridable via TRADING_MODE env var.
+  mode: paper
+  # Marketplaces the executor is allowed to use.
+  enabled_marketplaces:
+    - reservoir
+    - opensea
+  # When true the bot will refuse to act if config-level invariants fail.
+  strict_safety: true
+
+scheduler:
+  scanner_interval_seconds: 60
+  offer_loop_interval_seconds: 15
+  listing_loop_interval_seconds: 20
+  reprice_loop_interval_seconds: 45
+  risk_loop_interval_seconds: 30
+  inventory_loop_interval_seconds: 60
